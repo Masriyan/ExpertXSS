@@ -1,0 +1,11 @@
+# ExpertXSS dependencies
+# Install with:  pip install -r requirements.txt
+requests>=2.25
+beautifulsoup4>=4.9
+colorama>=0.4
+tqdm>=4.50
+lxml>=4.6
+html5lib>=1.1
+
+# Optional: SOCKS proxy support (uncomment or install separately)
+# requests[socks]>=2.25
