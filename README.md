@@ -1,30 +1,28 @@
 <div align="center">
 
-<img src="assets/banner.png" alt="ExpertXSS — Enhanced XSS &amp; Reflection Scanner" width="100%">
+<img src="assets/banner.png" alt="ExpertXSS — Enhanced XSS & Reflection Scanner" width="100%">
 
 # 🛡️ ExpertXSS — Enhanced XSS & Reflection Scanner
 
 [![Python 3.8+](https://img.shields.io/badge/Python-3.8%2B-blue.svg)](#requirements)
-[![Version](https://img.shields.io/badge/Version-4.0-orange.svg)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/Version-4.3-orange.svg)](https://github.com/Masriyan/ExpertXSS/blob/main/CHANGELOG.md)
 [![License: MIT](https://img.shields.io/badge/License-MIT-green.svg)](LICENSE)
-[![Maintained](https://img.shields.io/badge/Maintained-yes-green.svg)](#)
-[![PRs Welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](CONTRIBUTING.md)
-[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](#)
+[![Platform](https://img.shields.io/badge/Platform-Linux%20%7C%20macOS%20%7C%20Windows-lightgrey.svg)](#requirements)
 
-**A fast, context-aware Cross-Site Scripting (XSS) & reflection scanner for _authorized_ security testing.**
+**A context-aware XSS reflection scanner with optional PoC generation, browser verification, persistence checks, and evidence collection for authorized security testing.**
 
 </div>
 
-ExpertXSS uses a **two-phase** approach — rapid per-parameter **reflection discovery** followed by **targeted, context-aware payload testing** — then scores every finding by **severity** and **confidence**. It can **crawl** a target, **fuzz forms and parameters**, test **header-based reflections**, scan for **DOM-XSS sinks**, and produce **JSON / CSV / Markdown / HTML** reports.
+ExpertXSS uses a staged workflow to discover reflected input, test reflected parameters with payloads, and optionally build context-aware proof-of-concept artifacts. Version 4.3 adds an optional auto-exploit pipeline, stored-XSS rechecks, a local out-of-band callback listener, resumable scan state, session persistence, and periodic watch mode.
 
 > ⚠️ **Legal & Ethical Use**
-> ExpertXSS is for **authorized testing only**. Use it solely on systems you **own** or have **explicit, written permission** to test. Unauthorized scanning may be illegal. See the [Disclaimer](#-disclaimer).
+> ExpertXSS is intended for systems you own or are explicitly authorized to assess. The optional auto-exploit, callback, persistence, and data-dossier features can generate security-sensitive traffic and collect sensitive response data. Use them only within an approved scope.
 
 ---
 
 ## 📑 Table of Contents
 
-- [What's New in v4.0](#-whats-new-in-v40)
+- [What's New in v4.3](#-whats-new-in-v43)
 - [Features](#-features)
 - [How It Works](#-how-it-works)
 - [Requirements](#-requirements)
@@ -32,10 +30,11 @@ ExpertXSS uses a **two-phase** approach — rapid per-parameter **reflection dis
 - [Usage](#-usage)
   - [Quick Start](#quick-start)
   - [Interactive Wizard](#interactive-wizard)
-  - [Command-Line Arguments](#command-line-arguments)
+  - [Command-Line Reference](#command-line-reference)
   - [Examples](#examples)
-- [Severity & Confidence](#-severity--confidence)
-- [Output Formats](#-output-formats)
+- [Understanding Results](#-understanding-results)
+- [Output Files](#-output-files)
+- [Operational Notes](#-operational-notes)
 - [Documentation](#-documentation)
 - [Demo](#-demo)
 - [Roadmap](#-roadmap)
@@ -46,106 +45,195 @@ ExpertXSS uses a **two-phase** approach — rapid per-parameter **reflection dis
 
 ---
 
-## ✨ What's New in v4.0
+## ✨ What's New in v4.3
 
-| Area | Improvement |
-|------|-------------|
-| 🧙 **Wizard** | Interactive, guided configuration (`--wizard`, or just run with no URL on a terminal). |
-| 🎯 **Confirmed XSS** | Verifies the payload's breakout characters (`< > " ' \``) survive **unescaped** before flagging. |
-| 🏷️ **Scoring** | Every finding gets a **severity** (High/Medium/Low/Info) and **confidence** (Firm/Tentative). |
-| 🔁 **Real two-phase** | Phase 2 only tests parameters that actually reflected in phase 1 (`--full` to override). |
-| 🧬 **DOM scan** | Flags `source → sink` flows inside `<script>` blocks (`location.hash → innerHTML`, etc.). |
-| 📄 **Reports** | New Markdown report + a richer self-contained HTML report (badges, summary cards, live filter). |
-| 🎨 **UX** | Colored severity-sorted summary table, `-v` / `-q` / `--debug`, `--no-color`. |
-| 🧯 **Resilience** | Graceful `Ctrl-C` saves partial results; thread-safe User-Agent rotation. |
+| Area | Changes |
+|------|---------|
+| **Auto-exploit pipeline** | Optional context fingerprinting, context-specific payload attempts, and PoC generation through `--autoexploit` (alias: `--exploit`). |
+| **PoC artifacts** | Generates reproducible PoC output, including URL-based PoCs for GET and HTML form PoCs for POST, plus curl reproduction details where applicable. |
+| **Browser verification** | Optional headless Chromium verification with `--verify-browser` (requires Playwright and Chromium). |
+| **Persistence checks** | `--persist-check` performs clean re-requests to check whether an injection remains stored. |
+| **Auto-dump** | `--autodump` creates a read-only dossier for confirmed PoCs, including page inventory and regex-based matches. |
+| **OOB listener** | `--listen` starts a local HTTP callback listener and records incoming requests. |
+| **Resumable scans** | `--state-file` and `--resume` preserve scan progress and findings between runs. |
+| **Session persistence** | `--session-file`, `--save-session`, and `--load-session` save or restore cookies and custom headers. |
+| **Watch mode** | `--watch SECONDS` repeats scans and reports newly observed findings and PoCs. |
+| **Crawler concurrency** | The crawler uses depth-batched concurrent fetching. |
+| **Dependency cleanup** | `html5lib` is no longer required. |
 
-Full details in the [Changelog](CHANGELOG.md).
+The current script reports version **4.3**. See the [source](https://github.com/Masriyan/ExpertXSS/blob/main/ExpertXSS.py) and [changelog](CHANGELOG.md).
 
 ---
 
 ## 🚀 Features
 
-- **Interactive wizard** — guided prompts with sensible defaults; great for first runs.
-- **Two-phase engine** — per-parameter reflection discovery → targeted, context-aware payload tests.
-- **Confirmed-XSS heuristics** — distinguishes a *raw, exploitable* reflection from a *safely-escaped* one.
-- **Severity & confidence scoring** — triage findings instantly.
-- **Crawler** — discovers URLs & forms; respects `robots.txt` by default (`--ignore-robots` to override).
-- **Form & parameter fuzzing** — submits forms, preserves hidden fields, injects values.
-- **Header injection trials** — `Referer`, `X-Forwarded-For`, `X-Api-Version`, and more.
-- **DOM-XSS sink scan** — heuristic source→sink detection in inline scripts.
-- **Context detection** — infers **HTML / Attribute / JavaScript** contexts at the reflection point.
-- **Reflection styles** — detects `raw`, `html`, `url`, and `double-url` encodings.
-- **Security headers audit** — CSP, X-Content-Type-Options, Referrer-Policy, X-Frame-Options, and more.
-- **Dynamic payloads** — pulls a fresh [PayloadBox XSS list](https://github.com/payloadbox/xss-payload-list) with ETag/Last-Modified caching; ships a built-in fallback set.
-- **User-Agent rotation** — thread-safe rotation across a large UA pool.
-- **Robust networking** — proxy/SOCKS, retries with backoff, rate limiting, concurrency, custom headers/cookies.
-- **Multiple reports** — JSON, CSV, Markdown, and self-contained HTML.
-- **Quality-of-life** — verbosity levels, `--no-color`, partial-result saving on interrupt.
-- **Cross-platform** — color output via `colorama`; no POSIX-only calls.
+### Discovery and scanning
+- **Interactive wizard**: guided configuration with defaults.
+- **Direct URL scanning**: supports GET and POST targets.
+- **Concurrent crawler**: discovers same-host URLs and HTML forms, with configurable depth and page limits.
+- **Robots handling**: respects `robots.txt` by default; `--ignore-robots` disables that behavior.
+- **Reflection discovery**: uses a unique marker per parameter to identify reflected input.
+- **Two-phase testing**: payload testing is normally limited to parameters observed reflecting during discovery; `--full` overrides this filter.
+- **Form and parameter testing**: handles discovered form fields and URL/body parameters.
+- **Header reflection tests**: optional tests for headers such as `Referer` and `X-Forwarded-For`.
+- **DOM sink heuristic**: looks for source-to-sink patterns inside script blocks.
+- **Security header audit**: records selected response headers, including CSP, X-Content-Type-Options, Referrer-Policy, X-Frame-Options, Permissions-Policy, COOP, and CORP.
+- **Lightweight WAF check**: can be disabled with `--no-waf-check`.
+
+### Analysis and PoC workflow
+- **Context-aware classification**: identifies HTML, attribute, JavaScript, comment, raw-element, and unknown contexts for exploit attempts.
+- **Response-anchored scoring**: evaluates what was actually reflected in the response, rather than assuming the submitted payload survived unchanged.
+- **Auto-exploit mode**: optionally fingerprints a reflected parameter's context, tries a context-specific payload sequence, and creates PoC artifacts.
+- **Stored-XSS recheck**: optionally re-requests a clean target to check whether the result persists.
+- **Browser verification**: optionally opens generated PoCs in headless Chromium.
+- **OOB callback listener**: optionally records inbound HTTP callback requests.
+- **Auto-dump dossier**: optionally inventories page structure and extracts matches for built-in or user-supplied regular expressions.
+
+### Networking and workflow
+- Custom headers and cookies.
+- HTTP and SOCKS proxy support, including proxy lists.
+- Request timeout, retry, backoff, rate limit, delay, and concurrency controls.
+- User-Agent rotation using a remotely fetched list with local caching and fallback.
+- Remote XSS payload list with conditional caching, local fallback, and a built-in fallback payload set.
+- Scan-state checkpointing and resume.
+- Session save/load for cookies and custom headers.
+- Continuous watch mode.
+- Colored CLI output, verbosity controls, plain-text logging, and partial-result saving on Ctrl-C.
+
+### Reporting
+- JSON, CSV, Markdown, and self-contained HTML reports.
+- Separate PoC/exploit information in the CLI summary and JSON report.
+- Severity-sorted findings and evidence snippets.
 
 ---
 
 ## ⚙️ How It Works
 
-```
-            ┌──────────────┐
-  Seed URL  │  Discovery   │  crawl (URLs + forms) OR parse the single target
- ──────────▶│  (targets)   │
-            └──────┬───────┘
-                   │ targets (query / body / form params)
-                   ▼
-        ┌────────────────────────┐   one unique marker per parameter
-        │  Phase 1 — Reflection  │   → which params echo input back? in what context?
-        │  discovery (+ DOM scan)│   → records reflecting params & reflection style
-        └───────────┬────────────┘
-                    │ reflecting params only (unless --full)
-                    ▼
-        ┌────────────────────────┐   wraps payloads as  marker + payload + marker
-        │  Phase 2 — Targeted     │   → did breakout chars survive UNescaped?
-        │  payload testing        │   → assign severity + confidence
-        └───────────┬────────────┘
-                    ▼
-        JSON · CSV · Markdown · HTML · colored CLI summary
+```text
+                         ┌──────────────────────┐
+                         │       Seed URL       │
+                         └──────────┬───────────┘
+                                    │
+                    ┌───────────────▼────────────────┐
+                    │ Target discovery               │
+                    │ Direct target or concurrent    │
+                    │ crawl of URLs and forms        │
+                    └───────────────┬────────────────┘
+                                    │
+                    ┌───────────────▼────────────────┐
+                    │ Phase 1: Reflection discovery  │
+                    │ Unique marker per parameter    │
+                    │ Context and reflection style   │
+                    │ DOM source/sink heuristics     │
+                    └───────────────┬────────────────┘
+                                    │
+                      Reflecting parameters by default
+                                    │
+                    ┌───────────────▼────────────────┐
+                    │ Phase 2: Payload testing       │
+                    │ Response-anchored analysis     │
+                    │ Severity and confidence        │
+                    └───────────────┬────────────────┘
+                                    │
+                           --autoexploit enabled?
+                                    │
+                    ┌───────────────▼────────────────┐
+                    │ Optional exploit phase         │
+                    │ Context fingerprinting          │
+                    │ Context-specific payloads       │
+                    │ PoC generation                  │
+                    └───────────────┬────────────────┘
+                                    │
+             ┌──────────────────────┼─────────────────────┐
+             │                      │                     │
+       --verify-browser       --persist-check         --autodump
+       Browser check          Clean re-requests       Evidence dossier
+             │                      │                     │
+             └──────────────────────┼─────────────────────┘
+                                    │
+                    ┌───────────────▼────────────────┐
+                    │ JSON / CSV / Markdown / HTML   │
+                    │ CLI summary and PoC artifacts  │
+                    └────────────────────────────────┘
 ```
 
-A finding is **High** only when the wrapped payload is found **verbatim** in the response (its `< > " '` characters were *not* neutralised) in an injectable context. A response that HTML-encodes the payload is downgraded to **Low/Info**, dramatically cutting false positives. See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for the full model.
+### Phase 1: Reflection discovery
+
+ExpertXSS sends a unique marker for each candidate parameter and checks whether it appears in the response. The scanner records the reflection location and style, such as raw, HTML-escaped, URL-encoded, or double-URL-encoded.
+
+### Phase 2: Payload testing
+
+By default, only parameters that reflected during Phase 1 are selected for payload testing. Use `--full` to test all discovered parameters even when the marker was not observed.
+
+The verdict is based on the response content. A submitted payload is not treated as successful merely because it was sent. The scanner checks whether the payload appears in the response and whether relevant characters were escaped.
+
+### Optional exploit phase
+
+When `--autoexploit` is enabled, ExpertXSS re-probes candidate parameters, fingerprints the injection context, and attempts context-specific payloads. It can write PoC artifacts and optionally perform browser verification, persistence checks, and dossier collection.
+
+**Important:** scanner severity and browser verification are different signals. A heuristic or response-based result is not equivalent to a confirmed execution in a real application workflow. Review the evidence and validate findings manually.
 
 ---
 
 ## 📦 Requirements
 
-- **Python 3.8+** (tested through 3.14)
-- Packages: `requests`, `beautifulsoup4`, `colorama`, `tqdm`, `lxml`, `html5lib`
-- Optional: `requests[socks]` for SOCKS proxy support
+- **Python 3.8 or newer**
+- Required Python packages:
+  - `requests`
+  - `beautifulsoup4`
+  - `colorama`
+  - `tqdm`
+  - `lxml`
+
+Optional:
+- `requests[socks]` for SOCKS proxy support.
+- `playwright` plus its Chromium browser installation for `--verify-browser`.
+
+Install the dependencies:
 
 ```bash
 pip install -r requirements.txt
-# or, manually:
-pip install requests beautifulsoup4 colorama tqdm lxml html5lib
-# optional (SOCKS proxies):
-pip install 'requests[socks]'
 ```
+
+If you are installing manually:
+
+```bash
+pip install requests beautifulsoup4 colorama tqdm lxml
+
+# Optional: SOCKS proxy support
+pip install "requests[socks]"
+
+# Optional: headless browser verification
+pip install playwright
+playwright install chromium
+```
+
+`html5lib` is not required by the current script.
 
 ---
 
 ## 🔧 Installation
 
 ```bash
-# 1. Clone
+# Clone the repository
 git clone https://github.com/Masriyan/ExpertXSS.git
 cd ExpertXSS
 
-# 2. (Optional) virtual environment
-python -m venv venv
-source venv/bin/activate          # Linux/macOS
-# venv\Scripts\activate           # Windows
+# Optional: create a virtual environment
+python -m venv .venv
 
-# 3. Install dependencies
+# Linux / macOS
+source .venv/bin/activate
+
+# Windows PowerShell
+# .venv\Scripts\Activate.ps1
+
+# Install dependencies
 pip install -r requirements.txt
 
-# 4. Verify
+# Check version and available options
 python ExpertXSS.py --version
-python ExpertXSS.py -h
+python ExpertXSS.py --help
 ```
 
 ---
@@ -155,145 +243,341 @@ python ExpertXSS.py -h
 ### Quick Start
 
 ```bash
-# Interactive wizard (recommended for a first run)
+# Launch the interactive wizard
 python ExpertXSS.py --wizard
 
-# Single target (GET)
-python ExpertXSS.py -u "https://example.com/search?q=test" --html report.html
+# Scan a single GET URL
+python ExpertXSS.py -u "https://authorized-target.example/search?q=test"
 
-# Crawl and fuzz a whole site
-python ExpertXSS.py --crawl -u https://example.com --max-pages 200 --max-depth 2 --concurrency 10 --html report.html
+# Scan a POST endpoint
+python ExpertXSS.py -u "https://authorized-target.example/search" \
+  -m POST --data "q=test"
 
-# Authenticated POST with custom headers, cookies, and a proxy
-python ExpertXSS.py -u https://example.com/login -m POST \
-  --data "user=demo&pass=demo" \
-  --header "X-Client: audit" --cookie "sid=abc123" \
-  --proxy http://127.0.0.1:8080 --test-headers \
-  --max-payloads 150 --html report.html
+# Crawl a site and save an HTML report
+python ExpertXSS.py --crawl -u "https://authorized-target.example" \
+  --max-pages 150 --max-depth 2 --concurrency 6 --html report.html
+
+# Run the optional context-aware PoC workflow
+python ExpertXSS.py -u "https://authorized-target.example/search?q=test" \
+  --autoexploit --html report.html
+
+# Run with browser verification (Playwright + Chromium required)
+python ExpertXSS.py -u "https://authorized-target.example/search?q=test" \
+  --autoexploit --verify-browser --output results.json
+
+# Save findings in all supported report formats
+python ExpertXSS.py -u "https://authorized-target.example/search?q=test" \
+  --output results.json --csv results.csv --md results.md --html results.html
 ```
 
 ### Interactive Wizard
 
-Run `python ExpertXSS.py --wizard` (or just run with no `-u` on a terminal) and answer the prompts — press **Enter** to accept the `[default]` shown in brackets:
-
-```
-  ── Interactive Wizard ──────────────────────────────────
-  ? Target URL (e.g. https://site.tld/search?q=1): https://example.com/search?q=1
-  ? Crawl the site to discover URLs & forms? (y/N): n
-  ? HTTP method (get/post) [get]:
-  ? Test header-based reflection (Referer/XFF/…)? (y/N): n
-  ? Encode payloads (none/url/base64/double-url/html) [none]:
-  ? Max payloads per param (blank = all): 50
-  ? Save reports? (Y/n): y
-  ? Report base name [expertxss_report]: acme_scan
-```
-
-It then runs the scan and writes the reports you chose.
-
-### Command-Line Arguments
-
-| Flag / Option        | Description                                                                 | Default |
-|----------------------|-----------------------------------------------------------------------------|---------|
-| `-u`, `--url`        | Target URL (seed for crawl or single target).                               | —       |
-| `--wizard`           | Launch the interactive configuration wizard.                                | off     |
-| `-m`, `--method`     | HTTP method for direct mode: `GET` or `POST`.                               | `GET`   |
-| `-p`, `--param`      | Param name for single-target mode if the URL has none.                      | `q`     |
-| `--data`             | POST body template, e.g. `a=b&c=d`.                                         | —       |
-| `--crawl`            | Enable the crawler to discover URLs & forms.                                | off     |
-| `--max-pages`        | Maximum pages to crawl.                                                      | `150`   |
-| `--max-depth`        | Maximum crawl depth.                                                         | `2`     |
-| `--allow-external`   | Follow external domains (default: same host only).                          | off     |
-| `--ignore-robots`    | Ignore `robots.txt` (default: respect it).                                  | off     |
-| `--timeout`          | HTTP timeout (seconds).                                                      | `12`    |
-| `--rate`             | Requests-per-second cap (`0` = unlimited).                                  | `0`     |
-| `--retries`          | Retry attempts on network errors.                                           | `2`     |
-| `--backoff`          | Backoff factor between retries.                                             | `0.7`   |
-| `--proxy`            | Proxy URL, e.g. `http://127.0.0.1:8080` or `socks5h://127.0.0.1:9050`.       | —       |
-| `--proxy-list`       | File with proxies (one per line); a random one is chosen.                   | —       |
-| `--header`           | Custom header `Name: value` (repeatable).                                   | —       |
-| `--cookie`           | Cookie string, e.g. `sid=abc123; theme=dark`.                              | —       |
-| `--encode`           | Encode injected values: `url`, `base64`, `double-url`, `html`.              | —       |
-| `--delay`            | Delay between requests (seconds).                                           | `0.0`   |
-| `--concurrency`      | Concurrent workers.                                                         | `6`     |
-| `--max-payloads`     | Limit payloads per parameter (speeds up scans).                            | all     |
-| `--test-headers`     | Try header-based reflection (`Referer`, `X-Forwarded-For`, …).             | off     |
-| `--full`             | Test every parameter even if it didn't reflect in phase 1.                  | off     |
-| `--stop-on-first`    | Stop testing a parameter after its first High/Medium hit.                   | off     |
-| `--marker-prefix`    | Prefix for the random reflection marker token.                              | `XSSX_` |
-| `--no-dom-scan`      | Disable the DOM-sink heuristic scan.                                        | off     |
-| `--no-waf-check`     | Skip the lightweight WAF check.                                            | off     |
-| `--payload-file`     | Custom payload file path (one payload per line).                            | —       |
-| `--log`              | Plain-text log file path.                                                   | —       |
-| `--output`           | Save findings to JSON (`{meta, summary, findings}`).                        | —       |
-| `--csv`              | Save findings to CSV.                                                       | —       |
-| `--md`               | Save a Markdown report.                                                     | —       |
-| `--html`             | Save a self-contained HTML report.                                          | —       |
-| `-v`, `--verbose`    | Verbose output (`-vv` for more).                                            | off     |
-| `-q`, `--quiet`      | Only show errors and the final summary.                                     | off     |
-| `--debug`            | Debug-level output.                                                         | off     |
-| `--no-color`         | Disable colored output.                                                     | off     |
-| `-V`, `--version`    | Print version and exit.                                                     | —       |
-
-> 📖 A deeper, scenario-driven reference lives in [docs/USAGE.md](docs/USAGE.md), and a recipe cookbook in [docs/EXAMPLES.md](docs/EXAMPLES.md).
-
-### Examples
+Run:
 
 ```bash
-# Force-test every param, stop on the first strong hit, write every report
-python ExpertXSS.py -u "https://example.com/p?id=1" --full --stop-on-first \
-  --max-payloads 50 --output r.json --csv r.csv --md r.md --html r.html
-
-# Stealthier: rate-limit, delay, single worker, rotate proxies
-python ExpertXSS.py -u "https://example.com/?s=1" --rate 2 --delay 0.5 --concurrency 1 --proxy-list proxies.txt
-
-# WAF bypass attempt with double-URL encoding and a custom payload file
-python ExpertXSS.py -u "https://example.com/?q=1" --encode double-url --payload-file my_payloads.txt
+python ExpertXSS.py --wizard
 ```
 
+You can also run `python ExpertXSS.py` without a URL in an interactive terminal to launch the wizard automatically.
+
+The wizard asks for the target, crawl settings or HTTP method, authentication cookies and headers, header-reflection testing, payload encoding, full parameter testing, auto-exploit options, concurrency, rate limit, proxy, state persistence, and report output.
+
+Press **Enter** to accept a displayed default. Use **Ctrl-C** or **Ctrl-D** to abort.
+
+### Command-Line Reference
+
+The following options are defined by the current `ExpertXSS.py` v4.3 argument parser.
+
+#### Target
+
+| Option | Description | Default |
+|---|---|---|
+| `-u`, `--url` | Target URL; required unless the wizard is used. | — |
+| `-m`, `--method` | Direct-mode HTTP method: `GET` or `POST`. | `GET` |
+| `-p`, `--param` | Parameter name to use when the URL has no parameters. | `q` |
+| `--data` | Body/parameter template, e.g. `a=b&c=d`. With GET, values are sent as query parameters. | — |
+| `--wizard` | Launch the interactive configuration wizard. | Off |
+| `-V`, `--version` | Print the version and exit. | — |
+
+#### Crawl
+
+| Option | Description | Default |
+|---|---|---|
+| `--crawl` | Discover URLs and forms from the seed URL. | Off |
+| `--max-pages` | Maximum number of pages to crawl. | `150` |
+| `--max-depth` | Maximum crawl depth. | `2` |
+| `--allow-external` | Allow crawling external domains. | Off |
+| `--ignore-robots` | Ignore `robots.txt`. | Off |
+
+#### Network and authentication
+
+| Option | Description | Default |
+|---|---|---|
+| `--timeout` | HTTP request timeout in seconds. | `12.0` |
+| `--rate` | Maximum request rate per second; `0` means unlimited. | `0.0` |
+| `--retries` | Retry attempts after network errors. | `2` |
+| `--backoff` | Backoff factor between retry attempts. | `0.7` |
+| `--proxy` | Proxy URL, e.g. `http://127.0.0.1:8080` or `socks5h://127.0.0.1:9050`. | — |
+| `--proxy-list` | File containing proxy URLs, one per line. | — |
+| `--header` | Custom HTTP header in `Name: value` format; repeatable. | — |
+| `--cookie` | Cookie string, e.g. `sid=value; theme=dark`. | — |
+
+#### Testing
+
+| Option | Description | Default |
+|---|---|---|
+| `--encode` | Encode injected values: `url`, `base64`, `double-url`, or `html`. | None |
+| `--delay` | Delay between requests in seconds. | `0.0` |
+| `--concurrency` | Concurrent workers used by scanning and crawling. | `6` |
+| `--max-payloads` | Maximum payloads tested per parameter. | All |
+| `--test-headers` | Test header-based reflection. | Off |
+| `--full` | Test every parameter, even if Phase 1 did not detect reflection. | Off |
+| `--stop-on-first` | Stop testing a parameter after its first High or Medium hit. | Off |
+| `--marker-prefix` | Prefix used for generated reflection markers. | `XSSX_` |
+| `--no-dom-scan` | Disable the DOM source/sink heuristic scan. | Off |
+| `--no-waf-check` | Skip the lightweight WAF check. | Off |
+| `--payload-file` | Load custom payloads from a file, one payload per line. | — |
+
+#### Auto-exploit and PoC generation
+
+| Option | Description | Default |
+|---|---|---|
+| `--autoexploit`, `--exploit` | Enable context-aware exploit attempts and PoC generation. | Off |
+| `--callback` | Callback URL used when generating callback-oriented PoCs. | — |
+| `--exploit-dir` | Output directory for PoC files and manifest. | `expertxss_exploits` |
+| `--max-exploits` | Maximum exploit payload attempts per parameter. | `6` |
+| `--verify-browser` | Verify generated PoCs in headless Chromium; requires Playwright. | Off |
+| `--exploit-only` | Skip Phase 2 payload fuzzing and run the exploit phase against candidate reflections. | Off |
+| `--no-poc-files` | Do not write PoC files to disk. | Off |
+
+#### Persistence and OOB listener
+
+| Option | Description | Default |
+|---|---|---|
+| `--persist-check` | Re-request the target without the injection to check for stored/persistent behavior. Enables auto-exploit if needed. | Off |
+| `--persist-rounds` | Number of clean re-request rounds per hit. | `3` |
+| `--persist-delay` | Delay between persistence-check rounds in seconds. | `1.5` |
+| `--listen` | Start a local HTTP listener for out-of-band callbacks. | Off |
+| `--listen-host` | Local listener bind address. | `127.0.0.1` |
+| `--listen-port` | Local listener port. | `8899` |
+| `--listen-log` | JSON Lines file for callback records. | `expertxss_oob.jsonl` |
+
+#### State and session
+
+| Option | Description | Default |
+|---|---|---|
+| `--state-file` | Save scan state and findings to a JSON file. | — |
+| `--resume` | Resume from the configured state file and/or load session data from the session file. | Off |
+| `--session-file` | File used to save or load cookies and custom headers. | — |
+| `--save-session` | Save the current cookies and custom headers to `--session-file`. | Off |
+| `--load-session` | Load cookies and custom headers from `--session-file`. | Off |
+| `--watch SECONDS` | Repeat the scan every N seconds and report newly observed results. | `0` (disabled) |
+
+#### Auto-dump
+
+| Option | Description | Default |
+|---|---|---|
+| `--autodump` | Collect a dossier for each generated PoC. Enables auto-exploit if needed. | Off |
+| `--dump-dir` | Dossier output directory. | `expertxss_dumps` |
+| `--dump-cookies` | Include cookie values in dossiers. Treat output as sensitive. | Off |
+| `--dump-match` | Additional regular expression to match in responses; repeatable. | — |
+
+The dossier includes a page inventory such as title, metadata, forms, hidden inputs, script sources, links, and selected response information. Built-in patterns look for items such as email addresses, URLs, JWT-like strings, CSRF tokens, cloud/API tokens, private-key markers, and private IP addresses. This is sensitive data collection: only enable it when explicitly permitted and protect the output.
+
+#### Output and logging
+
+| Option | Description | Default |
+|---|---|---|
+| `--output` | Write findings and exploit information to JSON. | — |
+| `--csv` | Write findings to CSV. | — |
+| `--html` | Write a self-contained HTML report. | — |
+| `--md` | Write a Markdown report. | — |
+| `--log` | Append plain-text application logs to a file. | — |
+| `-v`, `--verbose` | Increase verbosity; use `-vv` for more detail. | Off |
+| `-q`, `--quiet` | Show errors and final summary only. | Off |
+| `--debug` | Enable debug-level output. | Off |
+| `--no-color` | Disable colored terminal output. | Off |
+
 ---
 
-## 🏷️ Severity & Confidence
+## Examples
 
-Each payload finding is scored so you can triage fast:
+### Authenticated POST assessment
 
-| Severity   | Meaning                                                                                              |
-|------------|------------------------------------------------------------------------------------------------------|
-| 🔴 **High**   | Payload reflected **verbatim/unescaped** with breakout chars surviving in an HTML/Attr/JS context. |
-| 🟠 **Medium** | Payload reflected verbatim but with limited breakout potential, or a raw header reflection.        |
-| 🔵 **Low**    | Marker reflected raw but the payload was modified/filtered, or a DOM-sink candidate.               |
-| ⚪ **Info**   | Marker reflected only after encoding (HTML/URL) — likely safely escaped.                           |
+```bash
+python ExpertXSS.py \
+  -u "https://authorized-target.example/search" \
+  -m POST \
+  --data "query=test" \
+  --header "X-Assessment: approved" \
+  --cookie "session=REDACTED" \
+  --output post-results.json \
+  --html post-results.html
+```
 
-**Confidence** is **Firm** when the exact wrapped payload was located in the response, otherwise **Tentative**.
+### Controlled crawl with request pacing
 
-> ⚠️ All results are **heuristic**. Always **manually confirm** a finding (e.g. open the URL in a browser) before reporting it.
+```bash
+python ExpertXSS.py \
+  --crawl \
+  -u "https://authorized-target.example" \
+  --max-pages 100 \
+  --max-depth 2 \
+  --concurrency 3 \
+  --rate 2 \
+  --delay 0.2 \
+  --html crawl-report.html
+```
+
+### Resume a crawl
+
+```bash
+# Initial run
+python ExpertXSS.py --crawl \
+  -u "https://authorized-target.example" \
+  --state-file assessment-state.json \
+  --html first-run.html
+
+# Resume using the same state file
+python ExpertXSS.py --crawl \
+  -u "https://authorized-target.example" \
+  --state-file assessment-state.json \
+  --resume \
+  --html resumed-run.html
+```
+
+### Save and load an authenticated session
+
+```bash
+# Save cookies and custom headers at the end of a run
+python ExpertXSS.py -u "https://authorized-target.example" \
+  --session-file assessment-session.json \
+  --save-session
+
+# Load the saved session on a later run
+python ExpertXSS.py -u "https://authorized-target.example" \
+  --session-file assessment-session.json \
+  --load-session
+```
+
+### Periodic monitoring
+
+```bash
+# Repeat the scan every 300 seconds. Stop with Ctrl-C.
+python ExpertXSS.py -u "https://authorized-target.example/search?q=test" \
+  --watch 300 \
+  --html watch-report.html
+```
+
+### Local OOB listener
+
+```bash
+python ExpertXSS.py \
+  -u "https://authorized-target.example/search?q=test" \
+  --autoexploit \
+  --listen \
+  --listen-host 127.0.0.1 \
+  --listen-port 8899
+```
+
+The listener binds to the configured local interface. A loopback-only listener is not automatically reachable from an external browser or host. Configure a reachable callback endpoint only when your assessment environment explicitly permits it.
+
+### Custom payload file
+
+```bash
+python ExpertXSS.py \
+  -u "https://authorized-target.example/search?q=test" \
+  --payload-file custom-payloads.txt \
+  --max-payloads 40 \
+  --output custom-results.json
+```
+
+A custom payload file must be readable and contain at least one non-empty line. If the supplied file cannot be read or contains no usable payloads, the current script reports an error rather than silently substituting the built-in list.
 
 ---
 
-## 📤 Output Formats
+## 🏷️ Understanding Results
 
-| Format | Flag | Best for |
-|--------|------|----------|
-| **JSON** | `--output results.json` | Pipelines & automation — `{ meta, summary, findings[] }`. |
-| **CSV** | `--csv results.csv` | Spreadsheets and quick diffing (severity-sorted). |
-| **Markdown** | `--md report.md` | Tickets, pull requests, and chat. |
-| **HTML** | `--html report.html` | Sharing — self-contained, with severity badges, summary cards & a live filter. |
+### Finding severity
 
-> Each finding includes: severity, confidence, URL, method, location (`query`/`body`/`form`/`header`/`dom`), parameter, reflection style, inferred context, status code, an explanatory note, response security headers, and an evidence snippet.
+| Severity | Meaning |
+|---|---|
+| **High** | The payload was found unescaped in a recognized executable context, with breakout characters preserved. |
+| **Medium** | The payload was reflected unescaped but the context was not recognized, or the payload did not contain a breakout character. |
+| **Low** | The marker or payload was reflected but modified/HTML-escaped, or a potential DOM-XSS source-to-sink pattern was identified. |
+| **Info** | The payload was not present or the marker was only observed in an encoded form. |
+
+### Confidence
+
+- **Firm**: the complete payload was located unescaped in the response and classified in a recognized context.
+- **Tentative**: the result is based on weaker reflection evidence, escaped content, an unknown context, or a heuristic candidate.
+
+### Browser verification status
+
+When `--verify-browser` is enabled, exploit records can include a browser verification status such as:
+
+- `browser-confirmed`
+- `browser-failed`
+- `browser-unavailable`
+
+This is separate from the finding's severity and confidence. Browser verification requires Playwright and Chromium to be installed and available.
+
+### Important interpretation notes
+
+- A reflection is not automatically an exploitable XSS vulnerability.
+- DOM source-to-sink matches are heuristic candidates, not proof of taint propagation or execution.
+- A persistence check is a re-request-based check. Validate stored behavior in the application's real user flow.
+- Review the generated PoC safely and manually validate every result before reporting it.
+
+---
+
+## 📤 Output Files
+
+| Output | Option | Contents |
+|---|---|---|
+| JSON report | `--output results.json` | Metadata, summary, findings, and exploit/PoC records. |
+| CSV report | `--csv results.csv` | Tabular finding data for spreadsheet review. |
+| Markdown report | `--md results.md` | Human-readable assessment report. |
+| HTML report | `--html results.html` | Self-contained report for browser viewing. |
+| PoC directory | `--exploit-dir DIR` | Generated PoC files and manifest when auto-exploit is enabled. |
+| Dossier directory | `--dump-dir DIR` | Per-PoC evidence dossiers when auto-dump is enabled. |
+| OOB log | `--listen-log FILE` | JSON Lines records received by the local callback listener. |
+| State file | `--state-file FILE` | Scan checkpoint and accumulated state. |
+| Session file | `--session-file FILE` | Base64-encoded cookie/header values for session reuse. |
+| Application log | `--log FILE` | Plain-text application log. |
+
+**Protect generated artifacts.** Reports, session files, PoCs, callback logs, and dossiers may contain target URLs, authentication material, tokens, or other sensitive information. Store them securely and remove them according to your engagement's data-handling requirements.
+
+---
+
+## ⚠️ Operational Notes
+
+1. **Authorization and scope:** scan only explicitly approved hosts, paths, and accounts.
+2. **Crawler scope:** external domains are excluded by default. `--allow-external` broadens the crawl scope and should be used only when those domains are in scope.
+3. **Request volume:** concurrency, payload count, retries, and watch mode can substantially increase traffic. Coordinate scan settings with the system owner.
+4. **Auto-exploit:** `--autoexploit` is optional and disabled by default. It generates PoC artifacts from candidate reflections; it should be enabled only when permitted by the test plan.
+5. **Auto-dump:** dossiers may contain secrets and personal or internal data. Do not enable `--autodump` unless collection is explicitly authorized.
+6. **Cookies and sessions:** session files contain reusable authentication material, even though values are base64-encoded. Base64 is not encryption.
+7. **OOB listener:** the listener records incoming request metadata and limited request body content. Bind and expose it only as required by the authorized test environment.
+8. **Watch mode:** `--watch` runs indefinitely until interrupted. It is not a background service manager.
+9. **Browser verification:** install Playwright and Chromium separately. If the browser is unavailable, the scanner cannot provide browser-confirmed status.
 
 ---
 
 ## 📚 Documentation
 
-| Doc | Contents |
-|-----|----------|
-| [docs/USAGE.md](docs/USAGE.md) | Full options reference with scenarios and tips. |
-| [docs/EXAMPLES.md](docs/EXAMPLES.md) | Copy-paste recipe cookbook for common tasks. |
-| [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the engine, scoring, and DOM scan work internally. |
-| [docs/FAQ.md](docs/FAQ.md) | Troubleshooting and frequently asked questions. |
-| [CHANGELOG.md](CHANGELOG.md) | Version history. |
-| [CONTRIBUTING.md](CONTRIBUTING.md) | How to contribute. |
-| [SECURITY.md](SECURITY.md) | Security & responsible-disclosure policy. |
-| [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md) | Community standards. |
+| Document | Description |
+|---|---|
+| [Usage Guide](docs/USAGE.md) | Extended usage guidance and option scenarios. |
+| [Examples](docs/EXAMPLES.md) | Command examples and common workflows. |
+| [Architecture](docs/ARCHITECTURE.md) | Scanner architecture and analysis workflow. |
+| [FAQ](docs/FAQ.md) | Troubleshooting and frequently asked questions. |
+| [Changelog](CHANGELOG.md) | Version history. |
+| [Contributing](CONTRIBUTING.md) | Contribution guidelines. |
+| [Security Policy](SECURITY.md) | Responsible vulnerability disclosure. |
+| [Code of Conduct](CODE_OF_CONDUCT.md) | Community standards. |
+
+Check the repository before relying on a document's availability or assuming that its contents have already been updated for v4.3.
 
 ---
 
@@ -305,49 +589,48 @@ Each payload finding is scored so you can triage fast:
 
 ## 🗺️ Roadmap
 
-- [ ] Stored/blind XSS detection via out-of-band (OOB) callbacks
-- [ ] Authenticated crawling with login sequences
-- [ ] Headless-browser verification for DOM findings
-- [ ] SARIF output for CI/code-scanning integration
-- [ ] Pluggable payload mutation / WAF-evasion profiles
+The roadmap should reflect the project's current development priorities. Please check the repository's Issues and Discussions for the latest plans.
 
-Have an idea? Open an [issue](https://github.com/Masriyan/ExpertXSS/issues) or see [Contributing](#-contributing).
+Have an idea or feature request? Open an [issue](https://github.com/Masriyan/ExpertXSS/issues).
 
 ---
 
 ## 🤝 Contributing
 
-Contributions are welcome! Please read **[CONTRIBUTING.md](CONTRIBUTING.md)** and our **[Code of Conduct](CODE_OF_CONDUCT.md)** first. In short:
+Contributions are welcome.
 
-1. Fork the repo and create a feature branch.
-2. Keep changes focused; match the existing code style.
-3. Test against the throwaway local server described in `CONTRIBUTING.md` (never test others' sites without permission).
-4. Open a pull request describing the change and why.
+1. Fork the repository and create a feature branch.
+2. Keep changes focused and follow the existing code style.
+3. Test against systems you own or a deliberately vulnerable local test application.
+4. Include clear reproduction steps and expected behavior.
+5. Open a pull request describing the change.
+
+Please read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) before contributing.
 
 ---
 
 ## 🔐 Security Policy
 
-Found a vulnerability **in ExpertXSS itself**? Please **do not** open a public issue — follow the responsible-disclosure process in **[SECURITY.md](SECURITY.md)**.
+If you discover a vulnerability in ExpertXSS itself, please avoid publishing exploit details in a public issue. Follow the responsible-disclosure instructions in [SECURITY.md](SECURITY.md).
 
 ---
 
 ## ⚠️ Disclaimer
 
-ExpertXSS is provided **for educational purposes and authorized security testing only**. You are responsible for complying with all applicable laws and for obtaining proper authorization before testing any system. The authors and contributors accept **no liability** for misuse or for any damage caused by this tool. By using ExpertXSS you agree that you are solely responsible for your actions.
+ExpertXSS is provided for authorized security assessment and educational use. You are responsible for obtaining permission, defining the assessment scope, complying with applicable laws, and handling collected data securely. The maintainers and contributors are not responsible for misuse, unauthorized testing, or damage resulting from use of this software.
 
 ---
 
 ## 📄 License
 
-Released under the **MIT License**. See [LICENSE](LICENSE) for the full text.
+Released under the **MIT License**. See [LICENSE](LICENSE) for the full license text.
 
 ---
 
 <div align="center">
 
-**Maintainer:** [Sudo3rs](https://github.com/Masriyan) · Made with ❤️ for the security community
+**Maintainer:** [Sudo3rs](https://github.com/Masriyan) · Made for the security community
 
-_If ExpertXSS helps you, consider giving the repo a ⭐!_
+If ExpertXSS is useful to you, consider giving the repository a ⭐.
 
 </div>
